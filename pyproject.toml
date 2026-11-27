@@ -55,7 +55,6 @@ ignore = ["UP006", "UP007", "UP035", "UP045"]  # se mantienen List/Optional por 
 
 [tool.mypy]
 strict = true
-python_version = "3.9"
 files = ["src", "tests", "examples"]
 
 [tool.pytest.ini_options]
