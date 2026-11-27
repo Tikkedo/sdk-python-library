@@ -1,0 +1,62 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "tikkedo"
+dynamic = ["version"]
+description = "SDK oficial de Python para la API de Tikkedo: facturación electrónica SUNAT (Perú)."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+authors = [{ name = "Tikkedo" }]
+keywords = ["sunat", "facturacion electronica", "peru", "cpe", "ubl", "tikkedo", "factura", "boleta"]
+dependencies = ["httpx>=0.23,<1"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Natural Language :: Spanish",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Office/Business :: Financial :: Accounting",
+  "Topic :: Software Development :: Libraries :: Python Modules",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://docs.tikkedo.com"
+Documentation = "https://docs.tikkedo.com"
+Repository = "https://github.com/Tikkedo/sdk-python-library"
+Changelog = "https://github.com/Tikkedo/sdk-python-library/blob/main/CHANGELOG.md"
+
+[tool.hatch.version]
+path = "src/tikkedo/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tikkedo"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/tikkedo", "tests", "examples", "README.md", "CHANGELOG.md", "LICENSE"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+ignore = ["UP006", "UP007", "UP035", "UP045"]  # se mantienen List/Optional por compatibilidad con 3.9
+
+[tool.mypy]
+strict = true
+python_version = "3.9"
+files = ["src", "tests", "examples"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,448 @@
+"""Tipos de la API de Tikkedo v1.
+
+Las respuestas son diccionarios simples con las mismas llaves (camelCase) que devuelve la API.
+Los TypedDict solo sirven para el autocompletado y el chequeo estático; no validan nada en runtime.
+"""
+
+from typing import List, Literal, Optional, TypedDict, Union
+
+# Monto: número o texto sin signo (hasta 12 enteros y 10 decimales).
+Amount = Union[int, float, str]
+
+DocumentType = Literal["01", "03", "07", "08"]
+DespatchType = Literal["09", "31"]
+IdentityDocumentType = Literal["0", "1", "4", "6", "7"]
+Currency = Literal["PEN", "USD", "EUR"]
+Environment = Literal["sandbox", "production"]
+PdfFormat = Literal["a4", "ticket"]
+
+DocumentStatus = Literal[
+    "pending",
+    "accepted",
+    "accepted_with_observations",
+    "rejected",
+    "invalid",
+    "credentials_error",
+    "sunat_error",
+    "needs_review",
+    "awaiting_summary",
+    "voided",
+]
+
+DespatchStatus = Literal[
+    "pending",
+    "validated",
+    "awaiting_ticket",
+    "accepted",
+    "accepted_with_observations",
+    "rejected",
+    "invalid",
+    "credentials_error",
+    "sunat_error",
+    "needs_review",
+]
+
+
+# --- Solicitud: comprobantes -------------------------------------------------
+
+
+class _CustomerParamsBase(TypedDict):
+    documentType: IdentityDocumentType
+    documentNumber: str
+    name: str
+
+
+class CustomerParams(_CustomerParamsBase, total=False):
+    address: str
+
+
+class _DocumentItemParamsBase(TypedDict):
+    description: str
+    quantity: Amount
+
+
+class DocumentItemParams(_DocumentItemParamsBase, total=False):
+    unitPrice: Amount
+    unitValue: Amount
+    taxCode: Literal["10", "20", "30"]
+    unitCode: str
+
+
+class InstallmentParams(TypedDict):
+    amount: Amount
+    dueDate: str
+
+
+class _PaymentParamsBase(TypedDict):
+    type: Literal["cash", "credit"]
+
+
+class PaymentParams(_PaymentParamsBase, total=False):
+    installments: List[InstallmentParams]
+
+
+class _ReferenceParamsBase(TypedDict):
+    documentType: Literal["01", "03"]
+    number: str
+
+
+class ReferenceParams(_ReferenceParamsBase, total=False):
+    issueDate: str
+
+
+class _DocumentCreateParamsBase(TypedDict):
+    documentType: DocumentType
+    series: str
+    customer: CustomerParams
+    items: List[DocumentItemParams]
+
+
+class DocumentCreateParams(_DocumentCreateParamsBase, total=False):
+    issuerRuc: str
+    issueDate: str
+    currency: Currency
+    payment: PaymentParams
+    igvRegime: Literal["general"]
+    reference: ReferenceParams
+    reasonCode: str
+
+
+# --- Respuesta: comprobantes -------------------------------------------------
+
+
+class Issuer(TypedDict):
+    ruc: str
+
+
+class Party(TypedDict):
+    documentNumber: str
+    name: str
+
+
+class Totals(TypedDict):
+    taxed: float
+    exonerated: float
+    unaffected: float
+    igv: float
+    total: float
+
+
+class Igv(TypedDict):
+    regime: Literal["general", "restaurants_hotels"]
+    rate: str
+
+
+class RuleFinding(TypedDict, total=False):
+    severity: Literal["ERROR", "OBSERVATION"]
+    code: str
+    message: str
+    detail: str
+
+
+class DocumentSunat(TypedDict):
+    endpoint: Literal["beta", "production"]
+    code: Optional[str]
+    message: Optional[str]
+    ruleFindings: List[RuleFinding]
+    validationErrors: List[str]
+
+
+class Links(TypedDict):
+    xml: str
+    cdr: str
+    pdf: str
+
+
+class DocumentVoid(TypedDict):
+    status: Literal["requested", "sent", "accepted", "rejected"]
+    reason: str
+    requestedBy: str
+    requestedAt: str
+    sunatMessage: Optional[str]
+
+
+class Document(TypedDict):
+    id: str
+    object: Literal["document"]
+    documentType: DocumentType
+    number: str
+    status: DocumentStatus
+    environment: Environment
+    issuer: Issuer
+    issueDate: str
+    currency: Currency
+    customer: Party
+    igv: Igv
+    totals: Totals
+    amountInWords: str
+    sunat: DocumentSunat
+    hash: Optional[str]
+    links: Links
+    void: Optional[DocumentVoid]
+    createdAt: str
+    updatedAt: str
+
+
+class DocumentList(TypedDict):
+    object: Literal["list"]
+    data: List[Document]
+    hasMore: bool
+    nextCursor: Optional[str]
+
+
+# --- Guías de remisión -------------------------------------------------------
+
+
+class DespatchPartyParams(TypedDict):
+    documentType: IdentityDocumentType
+    documentNumber: str
+    name: str
+
+
+class _DespatchAddressBase(TypedDict):
+    ubigeo: str
+    address: str
+
+
+class DespatchAddress(_DespatchAddressBase, total=False):
+    establishmentCode: str
+
+
+class _RelatedDocumentParamsBase(TypedDict):
+    documentType: str
+    number: str
+
+
+class RelatedDocumentParams(_RelatedDocumentParamsBase, total=False):
+    issuerRuc: str
+
+
+class _TransferParamsBase(TypedDict):
+    startDate: str
+    grossWeight: Amount
+    origin: DespatchAddress
+
+
+class TransferParams(_TransferParamsBase, total=False):
+    reasonCode: str
+    reasonDescription: str
+    mode: Literal["01", "02"]
+    weightUnit: Literal["KGM", "TNE"]
+    packages: int
+    destination: DespatchAddress
+
+
+class _CarrierParamsBase(TypedDict):
+    ruc: str
+    name: str
+
+
+class CarrierParams(_CarrierParamsBase, total=False):
+    mtcRegistration: str
+
+
+class VehicleParams(TypedDict):
+    plate: str
+
+
+class DriverParams(TypedDict):
+    documentType: Literal["1", "4", "7"]
+    documentNumber: str
+    firstName: str
+    lastName: str
+    license: str
+
+
+class _DespatchItemParamsBase(TypedDict):
+    description: str
+    quantity: Amount
+
+
+class DespatchItemParams(_DespatchItemParamsBase, total=False):
+    unitCode: str
+    code: str
+
+
+class _DespatchCreateParamsBase(TypedDict):
+    despatchType: DespatchType
+    series: str
+    recipient: DespatchPartyParams
+    transfer: TransferParams
+    items: List[DespatchItemParams]
+
+
+class DespatchCreateParams(_DespatchCreateParamsBase, total=False):
+    issuerRuc: str
+    issueDate: str
+    note: str
+    shipper: DespatchPartyParams
+    relatedDocuments: List[RelatedDocumentParams]
+    carrier: CarrierParams
+    vehicles: List[VehicleParams]
+    drivers: List[DriverParams]
+
+
+class DespatchTransfer(TypedDict, total=False):
+    reasonCode: Optional[str]
+    mode: Optional[str]
+    startDate: str
+    origin: DespatchAddress
+    destination: DespatchAddress
+    grossWeight: float
+    weightUnit: Literal["KGM", "TNE"]
+
+
+class DespatchSunat(TypedDict):
+    code: Optional[str]
+    message: Optional[str]
+    ticket: Optional[str]
+    validationErrors: List[str]
+    ruleFindings: List[RuleFinding]
+
+
+class Despatch(TypedDict):
+    id: str
+    object: Literal["despatch"]
+    despatchType: DespatchType
+    number: str
+    status: DespatchStatus
+    environment: Environment
+    issuer: Issuer
+    issueDate: str
+    recipient: Party
+    transfer: DespatchTransfer
+    sunat: DespatchSunat
+    hash: Optional[str]
+    links: Links
+    createdAt: str
+    updatedAt: str
+
+
+class DespatchList(TypedDict):
+    object: Literal["list"]
+    data: List[Despatch]
+    hasMore: bool
+    nextCursor: Optional[str]
+
+
+# --- Series ------------------------------------------------------------------
+
+
+class Series(TypedDict):
+    series: str
+    lastNumber: int
+
+
+class SeriesList(TypedDict):
+    data: List[Series]
+
+
+# --- Webhook endpoints -------------------------------------------------------
+
+
+class WebhookEndpoint(TypedDict):
+    id: str
+    url: str
+    events: List[str]
+    enabled: bool
+    createdAt: str
+
+
+class WebhookEndpointWithSecret(WebhookEndpoint):
+    secret: str
+
+
+class WebhookEndpointList(TypedDict):
+    data: List[WebhookEndpoint]
+
+
+# --- Eventos de webhook ------------------------------------------------------
+
+DocumentEventType = Literal[
+    "document.accepted",
+    "document.observed",
+    "document.rejected",
+    "document.invalid",
+    "document.credentials_error",
+    "document.sunat_error",
+    "document.needs_review",
+    "document.voided",
+    "document.void_rejected",
+]
+SunatEventType = Literal["sunat.degraded", "sunat.recovered"]
+StatusService = Literal["sunat-bill", "sunat-consult", "sunat-beta", "tikkedo-api"]
+IncidentKind = Literal["down", "slow"]
+
+
+class EventSunat(TypedDict):
+    code: Optional[str]
+    message: Optional[str]
+
+
+class DocumentEventData(TypedDict):
+    documentId: str
+    ruc: str
+    kind: Literal["sale-document", "note", "despatch"]
+    number: str
+    status: str
+    sunat: EventSunat
+    hash: Optional[str]
+
+
+class DocumentEvent(TypedDict):
+    id: str
+    type: DocumentEventType
+    created: str
+    environment: Environment
+    data: DocumentEventData
+
+
+class SunatEventData(TypedDict):
+    service: StatusService
+    serviceName: str
+    kind: IncidentKind
+    startedAt: str
+    resolvedAt: Optional[str]
+
+
+class SunatEvent(TypedDict):
+    id: str
+    type: SunatEventType
+    created: str
+    environment: Environment
+    data: SunatEventData
+
+
+WebhookEvent = Union[DocumentEvent, SunatEvent]
+
+
+# --- Estado ------------------------------------------------------------------
+
+
+class StatusDay(TypedDict):
+    date: str
+    total: int
+    failed: int
+
+
+class StatusServiceSummary(TypedDict):
+    id: StatusService
+    name: str
+    state: Literal["ok", "slow", "down", "unknown"]
+    uptime90d: Optional[float]
+    p95Ms24h: Optional[float]
+    lastCheckAt: Optional[str]
+    days: List[StatusDay]
+
+
+class StatusIncident(TypedDict):
+    serviceName: str
+    kind: IncidentKind
+    startedAt: str
+    resolvedAt: Optional[str]
+
+
+class StatusSummary(TypedDict):
+    services: List[StatusServiceSummary]
+    lastCheckAt: Optional[str]
+    incidents: List[StatusIncident]

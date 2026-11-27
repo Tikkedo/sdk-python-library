@@ -1,0 +1,506 @@
+import uuid
+from typing import (
+    TYPE_CHECKING,
+    AsyncIterator,
+    Dict,
+    Iterator,
+    List,
+    Optional,
+    Sequence,
+    Union,
+    cast,
+)
+from urllib.parse import quote
+
+from .types import (
+    Despatch,
+    DespatchCreateParams,
+    DespatchList,
+    DespatchStatus,
+    Document,
+    DocumentCreateParams,
+    DocumentList,
+    DocumentStatus,
+    PdfFormat,
+    Series,
+    SeriesList,
+    StatusSummary,
+    WebhookEndpointList,
+    WebhookEndpointWithSecret,
+)
+
+if TYPE_CHECKING:
+    from ._client import AsyncTikkedo, Tikkedo
+
+TypeFilter = Union[str, Sequence[str], None]
+
+
+def _id(value: str) -> str:
+    # Un id vacío convertiría GET /v1/documents/{id} en el listado; se rechaza antes de enviar.
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("El id no puede estar vacío.")
+    return quote(value, safe="")
+
+
+def _create_headers(idempotency_key: Optional[str], respond_async: bool) -> Dict[str, str]:
+    # La llave se genera una vez por llamada y se reutiliza en todos los reintentos.
+    headers = {"Idempotency-Key": idempotency_key or str(uuid.uuid4())}
+    if respond_async:
+        headers["Prefer"] = "respond-async"
+    return headers
+
+
+def _join(value: TypeFilter) -> Optional[str]:
+    if value is None or isinstance(value, str):
+        return value
+    return ",".join(value)
+
+
+def _list_params(
+    limit: Optional[int],
+    starting_after: Optional[str],
+    status: Optional[str],
+    type_key: str,
+    type_value: TypeFilter,
+    number: Optional[str],
+    issuer_ruc: Optional[str],
+    issue_date_from: Optional[str],
+    issue_date_to: Optional[str],
+) -> Dict[str, Union[str, int, None]]:
+    return {
+        "limit": limit,
+        "startingAfter": starting_after,
+        "status": status,
+        type_key: _join(type_value),
+        "number": number,
+        "issuerRuc": issuer_ruc,
+        "issueDateFrom": issue_date_from,
+        "issueDateTo": issue_date_to,
+    }
+
+
+# --- Síncronos ---------------------------------------------------------------
+
+
+class _Resource:
+    def __init__(self, client: "Tikkedo") -> None:
+        self._client = client
+
+
+class Documents(_Resource):
+    """Facturas (01), boletas (03), notas de crédito (07) y notas de débito (08)."""
+
+    def create(
+        self,
+        params: DocumentCreateParams,
+        *,
+        idempotency_key: Optional[str] = None,
+        respond_async: bool = False,
+    ) -> Document:
+        """Emite un comprobante. Sin ``idempotency_key`` se genera un UUID4 para esta llamada."""
+        response = self._client._request(
+            "POST",
+            "/v1/documents",
+            body=params,
+            headers=_create_headers(idempotency_key, respond_async),
+        )
+        return cast(Document, response.json())
+
+    def retrieve(self, document_id: str) -> Document:
+        response = self._client._request("GET", f"/v1/documents/{_id(document_id)}")
+        return cast(Document, response.json())
+
+    def list(
+        self,
+        *,
+        limit: Optional[int] = None,
+        starting_after: Optional[str] = None,
+        status: Optional[DocumentStatus] = None,
+        document_type: TypeFilter = None,
+        number: Optional[str] = None,
+        issuer_ruc: Optional[str] = None,
+        issue_date_from: Optional[str] = None,
+        issue_date_to: Optional[str] = None,
+    ) -> DocumentList:
+        params = _list_params(
+            limit, starting_after, status, "documentType", document_type,
+            number, issuer_ruc, issue_date_from, issue_date_to,
+        )  # fmt: skip
+        response = self._client._request("GET", "/v1/documents", params=params)
+        return cast(DocumentList, response.json())
+
+    def list_auto_paging(
+        self,
+        *,
+        limit: Optional[int] = None,
+        starting_after: Optional[str] = None,
+        status: Optional[DocumentStatus] = None,
+        document_type: TypeFilter = None,
+        number: Optional[str] = None,
+        issuer_ruc: Optional[str] = None,
+        issue_date_from: Optional[str] = None,
+        issue_date_to: Optional[str] = None,
+    ) -> Iterator[Document]:
+        """Recorre todas las páginas siguiendo ``nextCursor``."""
+        cursor = starting_after
+        while True:
+            page = self.list(
+                limit=limit, starting_after=cursor, status=status, document_type=document_type,
+                number=number, issuer_ruc=issuer_ruc, issue_date_from=issue_date_from,
+                issue_date_to=issue_date_to,
+            )  # fmt: skip
+            yield from page["data"]
+            if not page["hasMore"] or not page["nextCursor"]:
+                return
+            cursor = page["nextCursor"]
+
+    def void(self, document_id: str, *, reason: str) -> Document:
+        """Pide la baja del comprobante ante SUNAT (202, ``void.status`` = ``requested``)."""
+        response = self._client._request(
+            "POST",
+            f"/v1/documents/{_id(document_id)}/void",
+            body={"reason": reason},
+            idempotent=False,
+        )
+        return cast(Document, response.json())
+
+    def xml(self, document_id: str) -> bytes:
+        """XML firmado, byte por byte (no se decodifica para no alterar la firma)."""
+        return self._client._request("GET", f"/v1/documents/{_id(document_id)}/xml").content
+
+    def cdr(self, document_id: str) -> bytes:
+        """CDR de SUNAT en ZIP."""
+        return self._client._request("GET", f"/v1/documents/{_id(document_id)}/cdr").content
+
+    def pdf(self, document_id: str, *, format: PdfFormat = "a4") -> bytes:
+        response = self._client._request(
+            "GET", f"/v1/documents/{_id(document_id)}/pdf", params={"format": format}
+        )
+        return response.content
+
+
+class Despatches(_Resource):
+    """Guías de remisión remitente (09) y transportista (31)."""
+
+    def create(
+        self,
+        params: DespatchCreateParams,
+        *,
+        idempotency_key: Optional[str] = None,
+        respond_async: bool = False,
+    ) -> Despatch:
+        response = self._client._request(
+            "POST",
+            "/v1/despatches",
+            body=params,
+            headers=_create_headers(idempotency_key, respond_async),
+        )
+        return cast(Despatch, response.json())
+
+    def retrieve(self, despatch_id: str) -> Despatch:
+        response = self._client._request("GET", f"/v1/despatches/{_id(despatch_id)}")
+        return cast(Despatch, response.json())
+
+    def list(
+        self,
+        *,
+        limit: Optional[int] = None,
+        starting_after: Optional[str] = None,
+        status: Optional[DespatchStatus] = None,
+        despatch_type: TypeFilter = None,
+        number: Optional[str] = None,
+        issuer_ruc: Optional[str] = None,
+        issue_date_from: Optional[str] = None,
+        issue_date_to: Optional[str] = None,
+    ) -> DespatchList:
+        params = _list_params(
+            limit, starting_after, status, "despatchType", despatch_type,
+            number, issuer_ruc, issue_date_from, issue_date_to,
+        )  # fmt: skip
+        response = self._client._request("GET", "/v1/despatches", params=params)
+        return cast(DespatchList, response.json())
+
+    def list_auto_paging(
+        self,
+        *,
+        limit: Optional[int] = None,
+        starting_after: Optional[str] = None,
+        status: Optional[DespatchStatus] = None,
+        despatch_type: TypeFilter = None,
+        number: Optional[str] = None,
+        issuer_ruc: Optional[str] = None,
+        issue_date_from: Optional[str] = None,
+        issue_date_to: Optional[str] = None,
+    ) -> Iterator[Despatch]:
+        cursor = starting_after
+        while True:
+            page = self.list(
+                limit=limit, starting_after=cursor, status=status, despatch_type=despatch_type,
+                number=number, issuer_ruc=issuer_ruc, issue_date_from=issue_date_from,
+                issue_date_to=issue_date_to,
+            )  # fmt: skip
+            yield from page["data"]
+            if not page["hasMore"] or not page["nextCursor"]:
+                return
+            cursor = page["nextCursor"]
+
+    def xml(self, despatch_id: str) -> bytes:
+        return self._client._request("GET", f"/v1/despatches/{_id(despatch_id)}/xml").content
+
+    def cdr(self, despatch_id: str) -> bytes:
+        """Solo en producción; en sandbox responde 404 NOT_AVAILABLE."""
+        return self._client._request("GET", f"/v1/despatches/{_id(despatch_id)}/cdr").content
+
+    def pdf(self, despatch_id: str) -> bytes:
+        """Solo en formato A4."""
+        return self._client._request("GET", f"/v1/despatches/{_id(despatch_id)}/pdf").content
+
+
+class SeriesResource(_Resource):
+    def list(self, *, issuer_ruc: str) -> SeriesList:
+        response = self._client._request("GET", "/v1/series", params={"issuerRuc": issuer_ruc})
+        return cast(SeriesList, response.json())
+
+    def set_last_number(self, *, issuer_ruc: str, series: str, last_number: int) -> Series:
+        """Fija el último número ya emitido en otro sistema. Solo sube el contador."""
+        body = {"issuerRuc": issuer_ruc, "series": series, "lastNumber": last_number}
+        response = self._client._request("POST", "/v1/series", body=body)
+        return cast(Series, response.json())
+
+
+class WebhookEndpoints(_Resource):
+    def create(self, *, url: str, events: Optional[List[str]] = None) -> WebhookEndpointWithSecret:
+        """Registra un endpoint. El ``secret`` solo viene en esta respuesta: guárdalo."""
+        body: Dict[str, object] = {"url": url}
+        if events is not None:
+            body["events"] = events
+        response = self._client._request(
+            "POST", "/v1/webhook-endpoints", body=body, idempotent=False
+        )
+        return cast(WebhookEndpointWithSecret, response.json())
+
+    def list(self) -> WebhookEndpointList:
+        response = self._client._request("GET", "/v1/webhook-endpoints")
+        return cast(WebhookEndpointList, response.json())
+
+    def delete(self, endpoint_id: str) -> None:
+        """Desactiva el endpoint (no se puede reactivar)."""
+        self._client._request("DELETE", f"/v1/webhook-endpoints/{_id(endpoint_id)}")
+
+
+class Status(_Resource):
+    def summary(self) -> StatusSummary:
+        response = self._client._request("GET", "/status/v1/summary")
+        return cast(StatusSummary, response.json())
+
+
+# --- Asíncronos (misma interfaz) ---------------------------------------------
+
+
+class _AsyncResource:
+    def __init__(self, client: "AsyncTikkedo") -> None:
+        self._client = client
+
+
+class AsyncDocuments(_AsyncResource):
+    async def create(
+        self,
+        params: DocumentCreateParams,
+        *,
+        idempotency_key: Optional[str] = None,
+        respond_async: bool = False,
+    ) -> Document:
+        response = await self._client._request(
+            "POST",
+            "/v1/documents",
+            body=params,
+            headers=_create_headers(idempotency_key, respond_async),
+        )
+        return cast(Document, response.json())
+
+    async def retrieve(self, document_id: str) -> Document:
+        response = await self._client._request("GET", f"/v1/documents/{_id(document_id)}")
+        return cast(Document, response.json())
+
+    async def list(
+        self,
+        *,
+        limit: Optional[int] = None,
+        starting_after: Optional[str] = None,
+        status: Optional[DocumentStatus] = None,
+        document_type: TypeFilter = None,
+        number: Optional[str] = None,
+        issuer_ruc: Optional[str] = None,
+        issue_date_from: Optional[str] = None,
+        issue_date_to: Optional[str] = None,
+    ) -> DocumentList:
+        params = _list_params(
+            limit, starting_after, status, "documentType", document_type,
+            number, issuer_ruc, issue_date_from, issue_date_to,
+        )  # fmt: skip
+        response = await self._client._request("GET", "/v1/documents", params=params)
+        return cast(DocumentList, response.json())
+
+    async def list_auto_paging(
+        self,
+        *,
+        limit: Optional[int] = None,
+        starting_after: Optional[str] = None,
+        status: Optional[DocumentStatus] = None,
+        document_type: TypeFilter = None,
+        number: Optional[str] = None,
+        issuer_ruc: Optional[str] = None,
+        issue_date_from: Optional[str] = None,
+        issue_date_to: Optional[str] = None,
+    ) -> AsyncIterator[Document]:
+        cursor = starting_after
+        while True:
+            page = await self.list(
+                limit=limit, starting_after=cursor, status=status, document_type=document_type,
+                number=number, issuer_ruc=issuer_ruc, issue_date_from=issue_date_from,
+                issue_date_to=issue_date_to,
+            )  # fmt: skip
+            for item in page["data"]:
+                yield item
+            if not page["hasMore"] or not page["nextCursor"]:
+                return
+            cursor = page["nextCursor"]
+
+    async def void(self, document_id: str, *, reason: str) -> Document:
+        response = await self._client._request(
+            "POST",
+            f"/v1/documents/{_id(document_id)}/void",
+            body={"reason": reason},
+            idempotent=False,
+        )
+        return cast(Document, response.json())
+
+    async def xml(self, document_id: str) -> bytes:
+        response = await self._client._request("GET", f"/v1/documents/{_id(document_id)}/xml")
+        return response.content
+
+    async def cdr(self, document_id: str) -> bytes:
+        response = await self._client._request("GET", f"/v1/documents/{_id(document_id)}/cdr")
+        return response.content
+
+    async def pdf(self, document_id: str, *, format: PdfFormat = "a4") -> bytes:
+        response = await self._client._request(
+            "GET", f"/v1/documents/{_id(document_id)}/pdf", params={"format": format}
+        )
+        return response.content
+
+
+class AsyncDespatches(_AsyncResource):
+    async def create(
+        self,
+        params: DespatchCreateParams,
+        *,
+        idempotency_key: Optional[str] = None,
+        respond_async: bool = False,
+    ) -> Despatch:
+        response = await self._client._request(
+            "POST",
+            "/v1/despatches",
+            body=params,
+            headers=_create_headers(idempotency_key, respond_async),
+        )
+        return cast(Despatch, response.json())
+
+    async def retrieve(self, despatch_id: str) -> Despatch:
+        response = await self._client._request("GET", f"/v1/despatches/{_id(despatch_id)}")
+        return cast(Despatch, response.json())
+
+    async def list(
+        self,
+        *,
+        limit: Optional[int] = None,
+        starting_after: Optional[str] = None,
+        status: Optional[DespatchStatus] = None,
+        despatch_type: TypeFilter = None,
+        number: Optional[str] = None,
+        issuer_ruc: Optional[str] = None,
+        issue_date_from: Optional[str] = None,
+        issue_date_to: Optional[str] = None,
+    ) -> DespatchList:
+        params = _list_params(
+            limit, starting_after, status, "despatchType", despatch_type,
+            number, issuer_ruc, issue_date_from, issue_date_to,
+        )  # fmt: skip
+        response = await self._client._request("GET", "/v1/despatches", params=params)
+        return cast(DespatchList, response.json())
+
+    async def list_auto_paging(
+        self,
+        *,
+        limit: Optional[int] = None,
+        starting_after: Optional[str] = None,
+        status: Optional[DespatchStatus] = None,
+        despatch_type: TypeFilter = None,
+        number: Optional[str] = None,
+        issuer_ruc: Optional[str] = None,
+        issue_date_from: Optional[str] = None,
+        issue_date_to: Optional[str] = None,
+    ) -> AsyncIterator[Despatch]:
+        cursor = starting_after
+        while True:
+            page = await self.list(
+                limit=limit, starting_after=cursor, status=status, despatch_type=despatch_type,
+                number=number, issuer_ruc=issuer_ruc, issue_date_from=issue_date_from,
+                issue_date_to=issue_date_to,
+            )  # fmt: skip
+            for item in page["data"]:
+                yield item
+            if not page["hasMore"] or not page["nextCursor"]:
+                return
+            cursor = page["nextCursor"]
+
+    async def xml(self, despatch_id: str) -> bytes:
+        response = await self._client._request("GET", f"/v1/despatches/{_id(despatch_id)}/xml")
+        return response.content
+
+    async def cdr(self, despatch_id: str) -> bytes:
+        response = await self._client._request("GET", f"/v1/despatches/{_id(despatch_id)}/cdr")
+        return response.content
+
+    async def pdf(self, despatch_id: str) -> bytes:
+        response = await self._client._request("GET", f"/v1/despatches/{_id(despatch_id)}/pdf")
+        return response.content
+
+
+class AsyncSeriesResource(_AsyncResource):
+    async def list(self, *, issuer_ruc: str) -> SeriesList:
+        response = await self._client._request(
+            "GET", "/v1/series", params={"issuerRuc": issuer_ruc}
+        )
+        return cast(SeriesList, response.json())
+
+    async def set_last_number(self, *, issuer_ruc: str, series: str, last_number: int) -> Series:
+        body = {"issuerRuc": issuer_ruc, "series": series, "lastNumber": last_number}
+        response = await self._client._request("POST", "/v1/series", body=body)
+        return cast(Series, response.json())
+
+
+class AsyncWebhookEndpoints(_AsyncResource):
+    async def create(
+        self, *, url: str, events: Optional[List[str]] = None
+    ) -> WebhookEndpointWithSecret:
+        body: Dict[str, object] = {"url": url}
+        if events is not None:
+            body["events"] = events
+        response = await self._client._request(
+            "POST", "/v1/webhook-endpoints", body=body, idempotent=False
+        )
+        return cast(WebhookEndpointWithSecret, response.json())
+
+    async def list(self) -> WebhookEndpointList:
+        response = await self._client._request("GET", "/v1/webhook-endpoints")
+        return cast(WebhookEndpointList, response.json())
+
+    async def delete(self, endpoint_id: str) -> None:
+        await self._client._request("DELETE", f"/v1/webhook-endpoints/{_id(endpoint_id)}")
+
+
+class AsyncStatus(_AsyncResource):
+    async def summary(self) -> StatusSummary:
+        response = await self._client._request("GET", "/status/v1/summary")
+        return cast(StatusSummary, response.json())
