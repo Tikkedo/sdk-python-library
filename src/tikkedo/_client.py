@@ -12,11 +12,13 @@ from ._errors import APIConnectionError, TikkedoError, error_from_response, pars
 from ._resources import (
     AsyncDespatches,
     AsyncDocuments,
+    AsyncLookups,
     AsyncSeriesResource,
     AsyncStatus,
     AsyncWebhookEndpoints,
     Despatches,
     Documents,
+    Lookups,
     SeriesResource,
     Status,
     WebhookEndpoints,
@@ -124,6 +126,7 @@ class Tikkedo(_BaseClient):
         self.series = SeriesResource(self)
         self.webhook_endpoints = WebhookEndpoints(self)
         self.status = Status(self)
+        self.lookups = Lookups(self)
 
     def _request(
         self,
@@ -190,6 +193,7 @@ class AsyncTikkedo(_BaseClient):
         self.series = AsyncSeriesResource(self)
         self.webhook_endpoints = AsyncWebhookEndpoints(self)
         self.status = AsyncStatus(self)
+        self.lookups = AsyncLookups(self)
 
     async def _request(
         self,

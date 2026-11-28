@@ -57,7 +57,7 @@ class PermissionDeniedError(APIError):
 
 
 class NotFoundError(APIError):
-    """404: NOT_FOUND o NOT_AVAILABLE."""
+    """404: NOT_FOUND, NOT_AVAILABLE, RUC_NOT_FOUND, EXCHANGE_RATE_NOT_FOUND o UBIGEO_NOT_FOUND."""
 
 
 class ConflictError(APIError):

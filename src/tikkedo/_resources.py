@@ -21,10 +21,14 @@ from .types import (
     DocumentCreateParams,
     DocumentList,
     DocumentStatus,
+    ExchangeRate,
     PdfFormat,
+    RucInfo,
     Series,
     SeriesList,
     StatusSummary,
+    Ubigeo,
+    UbigeoList,
     WebhookEndpointList,
     WebhookEndpointWithSecret,
 )
@@ -294,6 +298,39 @@ class Status(_Resource):
         return cast(StatusSummary, response.json())
 
 
+def _ubigeo_params(q: str, limit: Optional[int]) -> Dict[str, Union[str, int, None]]:
+    return {"q": q, "limit": limit}
+
+
+class Lookups(_Resource):
+    """Padrón RUC, tipo de cambio y ubigeos.
+
+    Son de solo lectura: se reintentan (también ``ruc``, que es un POST).
+
+    Errores: ``NotFoundError`` con ``code`` ``RUC_NOT_FOUND``, ``EXCHANGE_RATE_NOT_FOUND`` o
+    ``UBIGEO_NOT_FOUND``; ``APIError`` con ``LOOKUP_UNAVAILABLE`` si el servicio no respondió.
+    """
+
+    def ruc(self, ruc: str) -> RucInfo:
+        response = self._client._request("POST", "/v1/lookups/ruc", body={"ruc": ruc})
+        return cast(RucInfo, response.json())
+
+    def exchange_rate(self, *, date: Optional[str] = None) -> ExchangeRate:
+        """Sin ``date``, el de hoy en Lima; sin publicación ese día, el último publicado."""
+        params = {"date": date} if date else None
+        response = self._client._request("GET", "/v1/exchange-rate", params=params)
+        return cast(ExchangeRate, response.json())
+
+    def ubigeos(self, *, q: str, limit: Optional[int] = None) -> UbigeoList:
+        params = _ubigeo_params(q, limit)
+        response = self._client._request("GET", "/v1/lookups/ubigeos", params=params)
+        return cast(UbigeoList, response.json())
+
+    def ubigeo(self, code: str) -> Ubigeo:
+        response = self._client._request("GET", f"/v1/lookups/ubigeos/{_id(code)}")
+        return cast(Ubigeo, response.json())
+
+
 # --- Asíncronos (misma interfaz) ---------------------------------------------
 
 
@@ -504,3 +541,25 @@ class AsyncStatus(_AsyncResource):
     async def summary(self) -> StatusSummary:
         response = await self._client._request("GET", "/status/v1/summary")
         return cast(StatusSummary, response.json())
+
+
+class AsyncLookups(_AsyncResource):
+    """Versión asíncrona de :class:`Lookups`."""
+
+    async def ruc(self, ruc: str) -> RucInfo:
+        response = await self._client._request("POST", "/v1/lookups/ruc", body={"ruc": ruc})
+        return cast(RucInfo, response.json())
+
+    async def exchange_rate(self, *, date: Optional[str] = None) -> ExchangeRate:
+        params = {"date": date} if date else None
+        response = await self._client._request("GET", "/v1/exchange-rate", params=params)
+        return cast(ExchangeRate, response.json())
+
+    async def ubigeos(self, *, q: str, limit: Optional[int] = None) -> UbigeoList:
+        params = _ubigeo_params(q, limit)
+        response = await self._client._request("GET", "/v1/lookups/ubigeos", params=params)
+        return cast(UbigeoList, response.json())
+
+    async def ubigeo(self, code: str) -> Ubigeo:
+        response = await self._client._request("GET", f"/v1/lookups/ubigeos/{_id(code)}")
+        return cast(Ubigeo, response.json())

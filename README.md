@@ -222,6 +222,23 @@ client.webhook_endpoints.delete(endpoint["id"])
 client.status.summary()  # estado público de SUNAT y de la API
 ```
 
+## Consultas: RUC, tipo de cambio y ubigeos
+
+Datos públicos, con llave `tk_test_` o `tk_live_`. Son de solo lectura y el cliente los reintenta.
+
+```python
+ruc = client.lookups.ruc("20100047218")
+print(ruc["name"])  # BANCO DE CREDITO DEL PERU
+
+tc = client.lookups.exchange_rate(date="2026-11-27")  # sin date: hoy en Lima
+print(tc["buy"], tc["sell"])  # texto con 3 decimales: 3.470 3.484
+
+distritos = client.lookups.ubigeos(q="lince", limit=5)["data"]
+lince = client.lookups.ubigeo("150116")
+```
+
+Si no existe, `NotFoundError` con `code` `RUC_NOT_FOUND`, `EXCHANGE_RATE_NOT_FOUND` o `UBIGEO_NOT_FOUND`. Si el servicio de consultas no responde, `APIError` con `code` `LOOKUP_UNAVAILABLE`: reintente en unos segundos.
+
 ## Idempotencia
 
 Cada llamada a `documents.create` y `despatches.create` envía la cabecera `Idempotency-Key`. Si no se indica `idempotency_key`, el SDK genera un UUID4 para esa llamada y lo reutiliza en todos sus reintentos automáticos, junto con el mismo cuerpo serializado. Así, un reintento por un corte de red no duplica el comprobante.

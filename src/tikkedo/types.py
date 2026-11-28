@@ -448,3 +448,46 @@ class StatusSummary(TypedDict):
     services: List[StatusServiceSummary]
     lastCheckAt: Optional[str]
     incidents: List[StatusIncident]
+
+
+# --- Consultas ---------------------------------------------------------------
+
+
+class RucInfo(TypedDict):
+    """Padrón RUC de SUNAT. ``None`` en lo que el padrón no tiene (común en personas naturales)."""
+
+    object: Literal["ruc"]
+    ruc: str
+    name: str
+    taxpayerStatus: Optional[str]
+    domicileCondition: Optional[str]
+    address: Optional[str]
+    ubigeo: Optional[str]
+    district: Optional[str]
+    province: Optional[str]
+    department: Optional[str]
+    padronDate: Optional[str]
+
+
+class ExchangeRate(TypedDict):
+    """Tipo de cambio del dólar. ``buy`` y ``sell``: texto decimal con 3 decimales (``"3.470"``)."""
+
+    object: Literal["exchange_rate"]
+    date: str
+    buy: str
+    sell: str
+    currency: Literal["USD"]
+    publishedDate: str
+    source: Literal["sunat", "bcrp-sbs"]
+
+
+class Ubigeo(TypedDict):
+    code: str
+    department: str
+    province: str
+    district: str
+
+
+class UbigeoList(TypedDict):
+    object: Literal["list"]
+    data: List[Ubigeo]
