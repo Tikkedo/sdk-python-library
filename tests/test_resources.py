@@ -41,6 +41,16 @@ def test_create_document_sends_body_auth_and_generated_idempotency_key(
     assert rec.body() == FACTURA
 
 
+def test_create_document_with_customer_email(make_client: ClientFactory) -> None:
+    rec = Recorder(json_response(201, doc()))
+    factura: DocumentCreateParams = {
+        **FACTURA,
+        "customer": {**FACTURA["customer"], "email": "compras@andina.pe"},
+    }
+    make_client(rec).documents.create(factura)
+    assert rec.body()["customer"]["email"] == "compras@andina.pe"
+
+
 def test_create_document_custom_key_and_respond_async(make_client: ClientFactory) -> None:
     rec = Recorder(json_response(202, doc(status="pending")))
     result = make_client(rec).documents.create(

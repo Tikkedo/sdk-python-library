@@ -54,6 +54,8 @@ class _CustomerParamsBase(TypedDict):
 
 class CustomerParams(_CustomerParamsBase, total=False):
     address: str
+    # Correo del cliente: cuando SUNAT acepta el comprobante, Tikkedo le envía el PDF y el XML.
+    email: str
 
 
 class _DocumentItemParamsBase(TypedDict):
