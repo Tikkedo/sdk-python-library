@@ -51,6 +51,45 @@ def test_create_document_with_customer_email(make_client: ClientFactory) -> None
     assert rec.body()["customer"]["email"] == "compras@andina.pe"
 
 
+def test_create_document_with_discounts_charge_and_simulate(make_client: ClientFactory) -> None:
+    rec = Recorder(json_response(201, {**doc(), "simulation": "observed"}))
+    factura: DocumentCreateParams = {
+        **FACTURA,
+        "items": [
+            {"description": "Menú", "quantity": 3, "unitPrice": 118, "discount": {"percent": 10}}
+        ],
+        "discount": {"amount": "20.00"},
+        "consumptionCharge": {"percent": 10},
+        "simulate": "observed",
+    }
+    result = make_client(rec).documents.create(factura)
+    assert rec.body() == factura
+    assert result["simulation"] == "observed"
+
+
+def test_credit_note_takes_the_lines_of_the_document(make_client: ClientFactory) -> None:
+    line = {"line": 1, "description": "Menú", "quantity": "3", "discount": "30.00"}
+    rec = Recorder(json_response(200, {**doc(), "items": [line]}), json_response(201, doc()))
+    client = make_client(rec)
+    detail = client.documents.retrieve("d1")
+    note: DocumentCreateParams = {
+        "documentType": "07",
+        "series": "FC01",
+        "customer": FACTURA["customer"],
+        "reasonCode": "07",
+        "reference": {
+            "documentType": "01",
+            "number": "F001-1",
+            "lines": [{"line": detail["items"][0]["line"], "quantity": 1}],
+        },
+    }
+    client.documents.create(note)
+    assert rec.body() == note
+    note["reference"]["lines"] = "all"
+    client.documents.create(note)
+    assert rec.body()["reference"]["lines"] == "all"
+
+
 def test_create_document_custom_key_and_respond_async(make_client: ClientFactory) -> None:
     rec = Recorder(json_response(202, doc(status="pending")))
     result = make_client(rec).documents.create(

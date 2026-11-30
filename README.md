@@ -109,6 +109,37 @@ boleta = client.documents.create(
 # Las boletas quedan en "awaiting_summary" hasta el resumen diario.
 ```
 
+### Descuentos y recargo al consumo
+
+```python
+factura = client.documents.create(
+    {
+        "documentType": "01",
+        "series": "F001",
+        "customer": {
+            "documentType": "6",
+            "documentNumber": "20123456789",
+            "name": "Comercial Andina SAC",
+        },
+        "items": [
+            {
+                "description": "Menú ejecutivo",
+                "quantity": 3,
+                "unitPrice": 118,
+                "discount": {"percent": 10},
+            },
+            {"description": "Libro de recetas", "quantity": 1, "unitPrice": 50, "taxCode": "20"},
+        ],
+        "discount": {"percent": 5},  # toda la venta
+        "consumptionCharge": {"percent": 10},  # restaurantes y hoteles
+    },
+    idempotency_key="pedido-1050",
+)
+# factura["totals"]["discount"] == 46, ["charge"] == 30.4 y ["total"] == 380.57
+```
+
+Cada ajuste lleva `amount` o `percent`. El `amount` de un descuento va con IGV si los precios son `unitPrice` y sin IGV si son `unitValue`; el recargo nunca lleva IGV. Ver [Descuentos y recargo](https://docs.tikkedo.com/emitir/descuentos-y-recargo/).
+
 ### Nota de crédito
 
 ```python
@@ -126,6 +157,32 @@ nota = client.documents.create(
         "items": [{"description": "Servicio de soporte", "quantity": 1, "unitPrice": 118.00}],
     },
     idempotency_key="anulacion-pedido-1042",
+)
+```
+
+Si el comprobante se emitió con Tikkedo, `reference.lines` toma sus líneas, descuentos y recargo, en vez de `items`:
+
+```python
+detalle = client.documents.retrieve(factura["id"])  # detalle["items"][0]["line"]
+
+client.documents.create(
+    {
+        "documentType": "07",
+        "series": "FC01",
+        # o "lines": "all"
+        "reference": {
+            "documentType": "01",
+            "number": factura["number"],
+            "lines": [{"line": 1, "quantity": 1}],
+        },
+        "reasonCode": "07",
+        "customer": {
+            "documentType": "6",
+            "documentNumber": "20123456789",
+            "name": "Comercial Andina SAC",
+        },
+    },
+    idempotency_key="devolucion-pedido-1050",
 )
 ```
 

@@ -20,6 +20,7 @@ from .types import (
     DespatchStatus,
     Document,
     DocumentCreateParams,
+    DocumentDetail,
     DocumentList,
     DocumentStatus,
     ExchangeRate,
@@ -118,9 +119,9 @@ class Documents(_Resource):
         )
         return cast(Document, response.json())
 
-    def retrieve(self, document_id: str) -> Document:
+    def retrieve(self, document_id: str) -> DocumentDetail:
         response = self._client._request("GET", f"/v1/documents/{_id(document_id)}")
-        return cast(Document, response.json())
+        return cast(DocumentDetail, response.json())
 
     def list(
         self,
@@ -545,9 +546,9 @@ class AsyncDocuments(_AsyncResource):
         )
         return cast(Document, response.json())
 
-    async def retrieve(self, document_id: str) -> Document:
+    async def retrieve(self, document_id: str) -> DocumentDetail:
         response = await self._client._request("GET", f"/v1/documents/{_id(document_id)}")
-        return cast(Document, response.json())
+        return cast(DocumentDetail, response.json())
 
     async def list(
         self,

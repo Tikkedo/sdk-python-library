@@ -56,6 +56,9 @@ AgentDocumentStatus = Literal[
 ]
 
 
+Simulation = Literal["rejected", "outage", "observed"]
+
+
 # --- Solicitud: comprobantes -------------------------------------------------
 
 
@@ -71,6 +74,13 @@ class CustomerParams(_CustomerParamsBase, total=False):
     email: str
 
 
+class Adjustment(TypedDict, total=False):
+    """Descuento o recargo: ``amount`` o ``percent``, uno de los dos."""
+
+    amount: Amount
+    percent: Amount
+
+
 class _DocumentItemParamsBase(TypedDict):
     description: str
     quantity: Amount
@@ -81,6 +91,8 @@ class DocumentItemParams(_DocumentItemParamsBase, total=False):
     unitValue: Amount
     taxCode: Literal["10", "20", "30"]
     unitCode: str
+    # Descuento de toda la línea. El monto va con IGV con unitPrice y sin IGV con unitValue.
+    discount: Adjustment
 
 
 class InstallmentParams(TypedDict):
@@ -96,6 +108,11 @@ class PaymentParams(_PaymentParamsBase, total=False):
     installments: List[InstallmentParams]
 
 
+class ReferenceLineParams(TypedDict):
+    line: int
+    quantity: Amount
+
+
 class _ReferenceParamsBase(TypedDict):
     documentType: Literal["01", "03"]
     number: str
@@ -103,16 +120,25 @@ class _ReferenceParamsBase(TypedDict):
 
 class ReferenceParams(_ReferenceParamsBase, total=False):
     issueDate: str
+    # Solo notas de crédito: toma las líneas, descuentos y recargo del comprobante, en vez de items.
+    lines: Union[Literal["all"], List[ReferenceLineParams]]
 
 
 class _DocumentCreateParamsBase(TypedDict):
     documentType: DocumentType
     series: str
     customer: CustomerParams
-    items: List[DocumentItemParams]
 
 
 class DocumentCreateParams(_DocumentCreateParamsBase, total=False):
+    # Obligatorio, salvo en la nota de crédito con reference.lines.
+    items: List[DocumentItemParams]
+    # Descuento sobre toda la venta, después de los de línea.
+    discount: Adjustment
+    # Recargo al consumo de restaurantes y hoteles; no lleva IGV.
+    consumptionCharge: Adjustment
+    # Solo sandbox: simula la respuesta de SUNAT.
+    simulate: Simulation
     issuerRuc: str
     issueDate: str
     currency: Currency
@@ -139,6 +165,8 @@ class Totals(TypedDict):
     exonerated: float
     unaffected: float
     igv: float
+    discount: float
+    charge: float
     total: float
 
 
@@ -183,6 +211,7 @@ class Document(TypedDict):
     number: str
     status: DocumentStatus
     environment: Environment
+    simulation: Optional[Simulation]
     issuer: Issuer
     issueDate: str
     currency: Currency
@@ -196,6 +225,22 @@ class Document(TypedDict):
     void: Optional[DocumentVoid]
     createdAt: str
     updatedAt: str
+
+
+class DocumentLine(TypedDict):
+    line: int
+    description: str
+    quantity: str
+    unitCode: str
+    unitValue: str
+    taxCode: Literal["10", "20", "30"]
+    discount: Optional[str]
+
+
+class DocumentDetail(Document):
+    """Comprobante con sus líneas: solo lo devuelve ``documents.retrieve``."""
+
+    items: List[DocumentLine]
 
 
 class DocumentList(TypedDict):
@@ -558,9 +603,15 @@ class PerceptionList(TypedDict):
 # --- Series ------------------------------------------------------------------
 
 
-class Series(TypedDict):
+class _SeriesBase(TypedDict):
     series: str
     lastNumber: int
+
+
+class Series(_SeriesBase, total=False):
+    # Solo en el listado.
+    documentType: Optional[str]
+    establishmentCode: Optional[str]
 
 
 class SeriesList(TypedDict):

@@ -7,6 +7,12 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### Agregado
 
+- Descuento por línea (`items[].discount`), descuento sobre toda la venta (`discount`) y recargo al consumo (`consumptionCharge`), en monto o en porcentaje; `totals.discount` y `totals.charge` en la respuesta.
+- `reference.lines` en las notas de crédito: toma las líneas, descuentos y recargo de un comprobante emitido con Tikkedo. Con él, `items` no se envía.
+- `items` (líneas numeradas) en `documents.retrieve` (tipo `DocumentDetail`).
+- `simulate` al emitir y `simulation` en la respuesta (solo sandbox). Con una llave `tk_live_`, `SIMULATION_NOT_ALLOWED` llega como `ValidationError`.
+- `documentType` y `establishmentCode` en las series.
+- Tipos `Adjustment`, `DocumentDetail`, `DocumentLine`, `ReferenceLineParams` y `Simulation`. `items` pasa a ser opcional en `DocumentCreateParams`.
 - Comprobantes de retención (`retentions`) y de percepción (`perceptions`), también en `AsyncTikkedo`: `create`, `retrieve`, `list`, `list_auto_paging`, `void` (reversión), `xml`, `cdr` y `pdf` (A4 o ticket), con sus tipos.
 - Valores `retention` y `perception` en `data.kind` de los webhooks.
 - Consultas (`lookups`, también en `AsyncTikkedo`): `ruc`, `exchange_rate`, `ubigeos` y `ubigeo`, con los tipos `RucInfo`, `ExchangeRate`, `Ubigeo` y `UbigeoList`. `RUC_NOT_FOUND`, `EXCHANGE_RATE_NOT_FOUND` y `UBIGEO_NOT_FOUND` llegan como `NotFoundError` y `LOOKUP_UNAVAILABLE` como `APIError` (se reintenta).
