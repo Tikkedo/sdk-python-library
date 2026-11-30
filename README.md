@@ -1,6 +1,6 @@
 # Tikkedo para Python
 
-SDK oficial de Python para la [API de Tikkedo](https://docs.tikkedo.com): facturación electrónica SUNAT en Perú. Permite emitir facturas, boletas, notas de crédito y débito y guías de remisión, consultar su estado, descargar el XML, el CDR y el PDF, y verificar los webhooks.
+SDK oficial de Python para la [API de Tikkedo](https://docs.tikkedo.com): facturación electrónica SUNAT en Perú. Permite emitir facturas, boletas, notas de crédito y débito, guías de remisión y comprobantes de retención y de percepción, consultar su estado, descargar el XML, el CDR y el PDF, y verificar los webhooks.
 
 - Python 3.9 o superior.
 - Única dependencia: [`httpx`](https://www.python-httpx.org/).
@@ -191,6 +191,57 @@ client.despatches.cdr(guia["id"])  # solo en producción
 
 En sandbox las guías no se envían a SUNAT y su estado final es `validated`. Ver [Guía de remisión](https://docs.tikkedo.com/emitir/guia-de-remision/).
 
+## Comprobantes de retención y de percepción
+
+Los montos retenidos o percibidos no se envían: los calcula la API.
+
+```python
+retencion = client.retentions.create(
+    {
+        "series": "R001",
+        "supplier": {
+            "documentType": "6",
+            "documentNumber": "20123456789",
+            "name": "Comercial Andina SAC",
+        },
+        "items": [
+            {
+                "documentType": "01",
+                "number": "F001-128",
+                "issueDate": "2026-11-27",
+                "total": "1180.00",
+                "payment": {"number": 1, "amount": "1180.00", "date": "2026-11-27"},
+            }
+        ],
+    },
+    idempotency_key="pago-3310",
+)
+print(retencion["totals"])  # {'retained': 35.4, 'paid': 1144.6}
+
+percepcion = client.perceptions.create(
+    {
+        "series": "P001",
+        "customer": {"documentType": "1", "documentNumber": "45678912", "name": "Juan Pérez"},
+        "items": [
+            {
+                "documentType": "03",
+                "number": "B001-9",
+                "issueDate": "2026-11-27",
+                "total": "1180.00",
+                "payment": {"number": 1, "amount": "1180.00", "date": "2026-11-27"},
+            }
+        ],
+    },
+    idempotency_key="cobro-8120",
+)
+print(percepcion["totals"])  # {'perceived': 23.6, 'collected': 1203.6}
+
+# Reversión ante SUNAT, cuando el comprobante está aceptado.
+client.retentions.void(retencion["id"], reason="Error en el proveedor")
+```
+
+Tienen los mismos métodos que `documents`. Ver [Comprobante de retención](https://docs.tikkedo.com/emitir/comprobante-de-retencion/) y [Comprobante de percepción](https://docs.tikkedo.com/emitir/comprobante-de-percepcion/).
+
 ## Paginación
 
 `list` devuelve una página (`data`, `hasMore`, `nextCursor`). `list_auto_paging` recorre todas las páginas:
@@ -204,7 +255,7 @@ for doc in client.documents.list_auto_paging(
     print(doc["number"], doc["totals"]["total"])
 ```
 
-Filtros disponibles: `limit`, `starting_after`, `status`, `document_type` (o `despatch_type` en guías), `number`, `issuer_ruc`, `issue_date_from` e `issue_date_to`.
+Filtros disponibles: `limit`, `starting_after`, `status`, `document_type` (o `despatch_type` en guías; retenciones y percepciones no lo tienen), `number`, `issuer_ruc`, `issue_date_from` e `issue_date_to`.
 
 ## Series, webhook endpoints y estado
 
@@ -241,7 +292,7 @@ Si no existe, `NotFoundError` con `code` `RUC_NOT_FOUND`, `EXCHANGE_RATE_NOT_FOU
 
 ## Idempotencia
 
-Cada llamada a `documents.create` y `despatches.create` envía la cabecera `Idempotency-Key`. Si no se indica `idempotency_key`, el SDK genera un UUID4 para esa llamada y lo reutiliza en todos sus reintentos automáticos, junto con el mismo cuerpo serializado. Así, un reintento por un corte de red no duplica el comprobante.
+Cada llamada a `create` de `documents`, `despatches`, `retentions` y `perceptions` envía la cabecera `Idempotency-Key`. Si no se indica `idempotency_key`, el SDK genera un UUID4 para esa llamada y lo reutiliza en todos sus reintentos automáticos, junto con el mismo cuerpo serializado. Así, un reintento por un corte de red no duplica el comprobante.
 
 Ese UUID solo protege los reintentos de **una misma llamada**. Si su sistema puede repetir la operación (por ejemplo, tras reiniciarse), indique una llave que identifique la venta, como el id del pedido:
 
@@ -259,7 +310,7 @@ El cliente reintenta automáticamente hasta `max_retries` veces (2 por defecto),
 - `429 RATE_LIMITED`, respetando la cabecera `Retry-After`;
 - `500`, `502`, `503` y `504`.
 
-Las operaciones que no son idempotentes (`documents.void` y `webhook_endpoints.create`) solo se reintentan ante un `429` o si la conexión no llegó a establecerse. Los demás `4xx` no se reintentan. Use `max_retries=0` para desactivar los reintentos.
+Las operaciones que no son idempotentes (`void` de `documents`, `retentions` y `perceptions`, y `webhook_endpoints.create`) solo se reintentan ante un `429` o si la conexión no llegó a establecerse. Los demás `4xx` no se reintentan. Use `max_retries=0` para desactivar los reintentos.
 
 ## Errores
 

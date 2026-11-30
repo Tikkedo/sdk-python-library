@@ -13,12 +13,16 @@ from ._resources import (
     AsyncDespatches,
     AsyncDocuments,
     AsyncLookups,
+    AsyncPerceptions,
+    AsyncRetentions,
     AsyncSeriesResource,
     AsyncStatus,
     AsyncWebhookEndpoints,
     Despatches,
     Documents,
     Lookups,
+    Perceptions,
+    Retentions,
     SeriesResource,
     Status,
     WebhookEndpoints,
@@ -123,6 +127,8 @@ class Tikkedo(_BaseClient):
         self._sleep: Callable[[float], None] = time.sleep
         self.documents = Documents(self)
         self.despatches = Despatches(self)
+        self.retentions = Retentions(self)
+        self.perceptions = Perceptions(self)
         self.series = SeriesResource(self)
         self.webhook_endpoints = WebhookEndpoints(self)
         self.status = Status(self)
@@ -190,6 +196,8 @@ class AsyncTikkedo(_BaseClient):
         self._sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
         self.documents = AsyncDocuments(self)
         self.despatches = AsyncDespatches(self)
+        self.retentions = AsyncRetentions(self)
+        self.perceptions = AsyncPerceptions(self)
         self.series = AsyncSeriesResource(self)
         self.webhook_endpoints = AsyncWebhookEndpoints(self)
         self.status = AsyncStatus(self)

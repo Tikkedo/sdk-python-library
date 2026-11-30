@@ -23,7 +23,7 @@ SDK oficial de Python (`tikkedo` en PyPI) para la API REST de Tikkedo v1. La fue
 src/tikkedo/
   __init__.py     API pública (clientes, excepciones, types, webhooks)
   _client.py      Tikkedo, AsyncTikkedo, reintentos
-  _resources.py   documents, despatches, series, webhook_endpoints, status
+  _resources.py   documents, despatches, retentions, perceptions, series, webhook_endpoints, status
   _errors.py      excepciones y mapeo de respuestas HTTP
   types.py        TypedDict de solicitudes y respuestas
   webhooks.py     construct_event

@@ -13,6 +13,7 @@ from typing import (
 from urllib.parse import quote
 
 from .types import (
+    AgentDocumentStatus,
     Despatch,
     DespatchCreateParams,
     DespatchList,
@@ -23,6 +24,12 @@ from .types import (
     DocumentStatus,
     ExchangeRate,
     PdfFormat,
+    Perception,
+    PerceptionCreateParams,
+    PerceptionList,
+    Retention,
+    RetentionCreateParams,
+    RetentionList,
     RucInfo,
     Series,
     SeriesList,
@@ -64,7 +71,7 @@ def _list_params(
     limit: Optional[int],
     starting_after: Optional[str],
     status: Optional[str],
-    type_key: str,
+    type_key: Optional[str],
     type_value: TypeFilter,
     number: Optional[str],
     issuer_ruc: Optional[str],
@@ -75,7 +82,8 @@ def _list_params(
         "limit": limit,
         "startingAfter": starting_after,
         "status": status,
-        type_key: _join(type_value),
+        # None en los recursos de un solo tipo: la API rechaza el filtro (422).
+        **({type_key: _join(type_value)} if type_key else {}),
         "number": number,
         "issuerRuc": issuer_ruc,
         "issueDateFrom": issue_date_from,
@@ -258,6 +266,188 @@ class Despatches(_Resource):
     def pdf(self, despatch_id: str) -> bytes:
         """Solo en formato A4."""
         return self._client._request("GET", f"/v1/despatches/{_id(despatch_id)}/pdf").content
+
+
+class Retentions(_Resource):
+    """Comprobantes de retención (20). Los montos los calcula la API."""
+
+    def create(
+        self,
+        params: RetentionCreateParams,
+        *,
+        idempotency_key: Optional[str] = None,
+        respond_async: bool = False,
+    ) -> Retention:
+        """Emite un comprobante. Sin ``idempotency_key`` se genera un UUID4 para esta llamada."""
+        response = self._client._request(
+            "POST",
+            "/v1/retentions",
+            body=params,
+            headers=_create_headers(idempotency_key, respond_async),
+        )
+        return cast(Retention, response.json())
+
+    def retrieve(self, retention_id: str) -> Retention:
+        response = self._client._request("GET", f"/v1/retentions/{_id(retention_id)}")
+        return cast(Retention, response.json())
+
+    def list(
+        self,
+        *,
+        limit: Optional[int] = None,
+        starting_after: Optional[str] = None,
+        status: Optional[AgentDocumentStatus] = None,
+        number: Optional[str] = None,
+        issuer_ruc: Optional[str] = None,
+        issue_date_from: Optional[str] = None,
+        issue_date_to: Optional[str] = None,
+    ) -> RetentionList:
+        params = _list_params(
+            limit, starting_after, status, None, None,
+            number, issuer_ruc, issue_date_from, issue_date_to,
+        )  # fmt: skip
+        response = self._client._request("GET", "/v1/retentions", params=params)
+        return cast(RetentionList, response.json())
+
+    def list_auto_paging(
+        self,
+        *,
+        limit: Optional[int] = None,
+        starting_after: Optional[str] = None,
+        status: Optional[AgentDocumentStatus] = None,
+        number: Optional[str] = None,
+        issuer_ruc: Optional[str] = None,
+        issue_date_from: Optional[str] = None,
+        issue_date_to: Optional[str] = None,
+    ) -> Iterator[Retention]:
+        """Recorre todas las páginas siguiendo ``nextCursor``."""
+        cursor = starting_after
+        while True:
+            page = self.list(
+                limit=limit, starting_after=cursor, status=status, number=number,
+                issuer_ruc=issuer_ruc, issue_date_from=issue_date_from,
+                issue_date_to=issue_date_to,
+            )  # fmt: skip
+            yield from page["data"]
+            if not page["hasMore"] or not page["nextCursor"]:
+                return
+            cursor = page["nextCursor"]
+
+    def void(self, retention_id: str, *, reason: str) -> Retention:
+        """Pide la reversión ante SUNAT (202, ``void.status`` = ``requested``)."""
+        response = self._client._request(
+            "POST",
+            f"/v1/retentions/{_id(retention_id)}/void",
+            body={"reason": reason},
+            idempotent=False,
+        )
+        return cast(Retention, response.json())
+
+    def xml(self, retention_id: str) -> bytes:
+        """XML firmado, byte por byte (no se decodifica para no alterar la firma)."""
+        return self._client._request("GET", f"/v1/retentions/{_id(retention_id)}/xml").content
+
+    def cdr(self, retention_id: str) -> bytes:
+        """CDR de SUNAT en ZIP."""
+        return self._client._request("GET", f"/v1/retentions/{_id(retention_id)}/cdr").content
+
+    def pdf(self, retention_id: str, *, format: Optional[PdfFormat] = None) -> bytes:
+        """Sin ``format``, el formato por defecto de la marca del RUC emisor."""
+        response = self._client._request(
+            "GET", f"/v1/retentions/{_id(retention_id)}/pdf", params={"format": format}
+        )
+        return response.content
+
+
+class Perceptions(_Resource):
+    """Comprobantes de percepción (40). Los montos los calcula la API."""
+
+    def create(
+        self,
+        params: PerceptionCreateParams,
+        *,
+        idempotency_key: Optional[str] = None,
+        respond_async: bool = False,
+    ) -> Perception:
+        """Emite un comprobante. Sin ``idempotency_key`` se genera un UUID4 para esta llamada."""
+        response = self._client._request(
+            "POST",
+            "/v1/perceptions",
+            body=params,
+            headers=_create_headers(idempotency_key, respond_async),
+        )
+        return cast(Perception, response.json())
+
+    def retrieve(self, perception_id: str) -> Perception:
+        response = self._client._request("GET", f"/v1/perceptions/{_id(perception_id)}")
+        return cast(Perception, response.json())
+
+    def list(
+        self,
+        *,
+        limit: Optional[int] = None,
+        starting_after: Optional[str] = None,
+        status: Optional[AgentDocumentStatus] = None,
+        number: Optional[str] = None,
+        issuer_ruc: Optional[str] = None,
+        issue_date_from: Optional[str] = None,
+        issue_date_to: Optional[str] = None,
+    ) -> PerceptionList:
+        params = _list_params(
+            limit, starting_after, status, None, None,
+            number, issuer_ruc, issue_date_from, issue_date_to,
+        )  # fmt: skip
+        response = self._client._request("GET", "/v1/perceptions", params=params)
+        return cast(PerceptionList, response.json())
+
+    def list_auto_paging(
+        self,
+        *,
+        limit: Optional[int] = None,
+        starting_after: Optional[str] = None,
+        status: Optional[AgentDocumentStatus] = None,
+        number: Optional[str] = None,
+        issuer_ruc: Optional[str] = None,
+        issue_date_from: Optional[str] = None,
+        issue_date_to: Optional[str] = None,
+    ) -> Iterator[Perception]:
+        """Recorre todas las páginas siguiendo ``nextCursor``."""
+        cursor = starting_after
+        while True:
+            page = self.list(
+                limit=limit, starting_after=cursor, status=status, number=number,
+                issuer_ruc=issuer_ruc, issue_date_from=issue_date_from,
+                issue_date_to=issue_date_to,
+            )  # fmt: skip
+            yield from page["data"]
+            if not page["hasMore"] or not page["nextCursor"]:
+                return
+            cursor = page["nextCursor"]
+
+    def void(self, perception_id: str, *, reason: str) -> Perception:
+        """Pide la reversión ante SUNAT (202, ``void.status`` = ``requested``)."""
+        response = self._client._request(
+            "POST",
+            f"/v1/perceptions/{_id(perception_id)}/void",
+            body={"reason": reason},
+            idempotent=False,
+        )
+        return cast(Perception, response.json())
+
+    def xml(self, perception_id: str) -> bytes:
+        """XML firmado, byte por byte (no se decodifica para no alterar la firma)."""
+        return self._client._request("GET", f"/v1/perceptions/{_id(perception_id)}/xml").content
+
+    def cdr(self, perception_id: str) -> bytes:
+        """CDR de SUNAT en ZIP."""
+        return self._client._request("GET", f"/v1/perceptions/{_id(perception_id)}/cdr").content
+
+    def pdf(self, perception_id: str, *, format: Optional[PdfFormat] = None) -> bytes:
+        """Sin ``format``, el formato por defecto de la marca del RUC emisor."""
+        response = self._client._request(
+            "GET", f"/v1/perceptions/{_id(perception_id)}/pdf", params={"format": format}
+        )
+        return response.content
 
 
 class SeriesResource(_Resource):
@@ -501,6 +691,178 @@ class AsyncDespatches(_AsyncResource):
 
     async def pdf(self, despatch_id: str) -> bytes:
         response = await self._client._request("GET", f"/v1/despatches/{_id(despatch_id)}/pdf")
+        return response.content
+
+
+class AsyncRetentions(_AsyncResource):
+    async def create(
+        self,
+        params: RetentionCreateParams,
+        *,
+        idempotency_key: Optional[str] = None,
+        respond_async: bool = False,
+    ) -> Retention:
+        response = await self._client._request(
+            "POST",
+            "/v1/retentions",
+            body=params,
+            headers=_create_headers(idempotency_key, respond_async),
+        )
+        return cast(Retention, response.json())
+
+    async def retrieve(self, retention_id: str) -> Retention:
+        response = await self._client._request("GET", f"/v1/retentions/{_id(retention_id)}")
+        return cast(Retention, response.json())
+
+    async def list(
+        self,
+        *,
+        limit: Optional[int] = None,
+        starting_after: Optional[str] = None,
+        status: Optional[AgentDocumentStatus] = None,
+        number: Optional[str] = None,
+        issuer_ruc: Optional[str] = None,
+        issue_date_from: Optional[str] = None,
+        issue_date_to: Optional[str] = None,
+    ) -> RetentionList:
+        params = _list_params(
+            limit, starting_after, status, None, None,
+            number, issuer_ruc, issue_date_from, issue_date_to,
+        )  # fmt: skip
+        response = await self._client._request("GET", "/v1/retentions", params=params)
+        return cast(RetentionList, response.json())
+
+    async def list_auto_paging(
+        self,
+        *,
+        limit: Optional[int] = None,
+        starting_after: Optional[str] = None,
+        status: Optional[AgentDocumentStatus] = None,
+        number: Optional[str] = None,
+        issuer_ruc: Optional[str] = None,
+        issue_date_from: Optional[str] = None,
+        issue_date_to: Optional[str] = None,
+    ) -> AsyncIterator[Retention]:
+        cursor = starting_after
+        while True:
+            page = await self.list(
+                limit=limit, starting_after=cursor, status=status, number=number,
+                issuer_ruc=issuer_ruc, issue_date_from=issue_date_from,
+                issue_date_to=issue_date_to,
+            )  # fmt: skip
+            for item in page["data"]:
+                yield item
+            if not page["hasMore"] or not page["nextCursor"]:
+                return
+            cursor = page["nextCursor"]
+
+    async def void(self, retention_id: str, *, reason: str) -> Retention:
+        response = await self._client._request(
+            "POST",
+            f"/v1/retentions/{_id(retention_id)}/void",
+            body={"reason": reason},
+            idempotent=False,
+        )
+        return cast(Retention, response.json())
+
+    async def xml(self, retention_id: str) -> bytes:
+        response = await self._client._request("GET", f"/v1/retentions/{_id(retention_id)}/xml")
+        return response.content
+
+    async def cdr(self, retention_id: str) -> bytes:
+        response = await self._client._request("GET", f"/v1/retentions/{_id(retention_id)}/cdr")
+        return response.content
+
+    async def pdf(self, retention_id: str, *, format: Optional[PdfFormat] = None) -> bytes:
+        response = await self._client._request(
+            "GET", f"/v1/retentions/{_id(retention_id)}/pdf", params={"format": format}
+        )
+        return response.content
+
+
+class AsyncPerceptions(_AsyncResource):
+    async def create(
+        self,
+        params: PerceptionCreateParams,
+        *,
+        idempotency_key: Optional[str] = None,
+        respond_async: bool = False,
+    ) -> Perception:
+        response = await self._client._request(
+            "POST",
+            "/v1/perceptions",
+            body=params,
+            headers=_create_headers(idempotency_key, respond_async),
+        )
+        return cast(Perception, response.json())
+
+    async def retrieve(self, perception_id: str) -> Perception:
+        response = await self._client._request("GET", f"/v1/perceptions/{_id(perception_id)}")
+        return cast(Perception, response.json())
+
+    async def list(
+        self,
+        *,
+        limit: Optional[int] = None,
+        starting_after: Optional[str] = None,
+        status: Optional[AgentDocumentStatus] = None,
+        number: Optional[str] = None,
+        issuer_ruc: Optional[str] = None,
+        issue_date_from: Optional[str] = None,
+        issue_date_to: Optional[str] = None,
+    ) -> PerceptionList:
+        params = _list_params(
+            limit, starting_after, status, None, None,
+            number, issuer_ruc, issue_date_from, issue_date_to,
+        )  # fmt: skip
+        response = await self._client._request("GET", "/v1/perceptions", params=params)
+        return cast(PerceptionList, response.json())
+
+    async def list_auto_paging(
+        self,
+        *,
+        limit: Optional[int] = None,
+        starting_after: Optional[str] = None,
+        status: Optional[AgentDocumentStatus] = None,
+        number: Optional[str] = None,
+        issuer_ruc: Optional[str] = None,
+        issue_date_from: Optional[str] = None,
+        issue_date_to: Optional[str] = None,
+    ) -> AsyncIterator[Perception]:
+        cursor = starting_after
+        while True:
+            page = await self.list(
+                limit=limit, starting_after=cursor, status=status, number=number,
+                issuer_ruc=issuer_ruc, issue_date_from=issue_date_from,
+                issue_date_to=issue_date_to,
+            )  # fmt: skip
+            for item in page["data"]:
+                yield item
+            if not page["hasMore"] or not page["nextCursor"]:
+                return
+            cursor = page["nextCursor"]
+
+    async def void(self, perception_id: str, *, reason: str) -> Perception:
+        response = await self._client._request(
+            "POST",
+            f"/v1/perceptions/{_id(perception_id)}/void",
+            body={"reason": reason},
+            idempotent=False,
+        )
+        return cast(Perception, response.json())
+
+    async def xml(self, perception_id: str) -> bytes:
+        response = await self._client._request("GET", f"/v1/perceptions/{_id(perception_id)}/xml")
+        return response.content
+
+    async def cdr(self, perception_id: str) -> bytes:
+        response = await self._client._request("GET", f"/v1/perceptions/{_id(perception_id)}/cdr")
+        return response.content
+
+    async def pdf(self, perception_id: str, *, format: Optional[PdfFormat] = None) -> bytes:
+        response = await self._client._request(
+            "GET", f"/v1/perceptions/{_id(perception_id)}/pdf", params={"format": format}
+        )
         return response.content
 
 

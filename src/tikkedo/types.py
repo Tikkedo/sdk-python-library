@@ -42,6 +42,19 @@ DespatchStatus = Literal[
     "needs_review",
 ]
 
+# Retenciones y percepciones.
+AgentDocumentStatus = Literal[
+    "pending",
+    "accepted",
+    "accepted_with_observations",
+    "rejected",
+    "invalid",
+    "credentials_error",
+    "sunat_error",
+    "needs_review",
+    "voided",
+]
+
 
 # --- Solicitud: comprobantes -------------------------------------------------
 
@@ -327,6 +340,221 @@ class DespatchList(TypedDict):
     nextCursor: Optional[str]
 
 
+# --- Retenciones y percepciones -----------------------------------------------
+
+
+class _SupplierParamsBase(TypedDict):
+    documentType: Literal["6"]
+    documentNumber: str
+    name: str
+
+
+class SupplierParams(_SupplierParamsBase, total=False):
+    address: str
+
+
+class _PerceptionCustomerParamsBase(TypedDict):
+    documentType: IdentityDocumentType
+    documentNumber: str
+    name: str
+
+
+class PerceptionCustomerParams(_PerceptionCustomerParamsBase, total=False):
+    address: str
+
+
+class _AgentPaymentParamsBase(TypedDict):
+    amount: Amount
+    date: str
+
+
+class AgentPaymentParams(_AgentPaymentParamsBase, total=False):
+    number: int
+
+
+class AgentExchangeRateParams(TypedDict):
+    rate: Amount
+    date: str
+
+
+class AgentPayment(TypedDict):
+    number: int
+    amount: float
+    date: str
+
+
+class AgentExchangeRate(TypedDict):
+    # Texto decimal, para no perder dígitos.
+    rate: str
+    date: str
+
+
+class AgentParty(TypedDict):
+    documentType: IdentityDocumentType
+    documentNumber: str
+    name: str
+
+
+class _RetentionItemParamsBase(TypedDict):
+    documentType: Literal["01", "07", "08"]
+    number: str
+    issueDate: str
+    total: Amount
+
+
+class RetentionItemParams(_RetentionItemParamsBase, total=False):
+    currency: Currency
+    # Obligatorio, salvo en la nota de crédito (07), que va sin pago.
+    payment: AgentPaymentParams
+    # Obligatorio si la moneda no es PEN.
+    exchangeRate: AgentExchangeRateParams
+
+
+class _RetentionCreateParamsBase(TypedDict):
+    series: str
+    supplier: SupplierParams
+    items: List[RetentionItemParams]
+
+
+class RetentionCreateParams(_RetentionCreateParamsBase, total=False):
+    issuerRuc: str
+    issueDate: str
+    regime: Literal["01"]
+    note: str
+
+
+class RetentionItem(TypedDict):
+    documentType: Literal["01", "07", "08"]
+    number: str
+    issueDate: str
+    total: float
+    currency: Currency
+    payment: Optional[AgentPayment]
+    exchangeRate: Optional[AgentExchangeRate]
+    retained: Optional[float]
+    paid: Optional[float]
+
+
+class RetentionRegime(TypedDict):
+    code: Literal["01"]
+    rate: Literal["3.00"]
+
+
+class RetentionTotals(TypedDict):
+    retained: float
+    paid: float
+
+
+class Retention(TypedDict):
+    id: str
+    object: Literal["retention"]
+    documentType: Literal["20"]
+    number: str
+    status: AgentDocumentStatus
+    environment: Environment
+    issuer: Issuer
+    issueDate: str
+    currency: Literal["PEN"]
+    supplier: AgentParty
+    regime: RetentionRegime
+    totals: RetentionTotals
+    items: List[RetentionItem]
+    note: Optional[str]
+    sunat: DocumentSunat
+    hash: Optional[str]
+    void: Optional[DocumentVoid]
+    links: Links
+    createdAt: str
+    updatedAt: str
+
+
+class RetentionList(TypedDict):
+    object: Literal["list"]
+    data: List[Retention]
+    hasMore: bool
+    nextCursor: Optional[str]
+
+
+class _PerceptionItemParamsBase(TypedDict):
+    documentType: Literal["01", "03", "07", "08"]
+    number: str
+    issueDate: str
+    total: Amount
+
+
+class PerceptionItemParams(_PerceptionItemParamsBase, total=False):
+    currency: Currency
+    # Obligatorio, salvo en la nota de crédito (07), que va sin cobro.
+    payment: AgentPaymentParams
+    # Obligatorio si la moneda no es PEN.
+    exchangeRate: AgentExchangeRateParams
+
+
+class _PerceptionCreateParamsBase(TypedDict):
+    series: str
+    customer: PerceptionCustomerParams
+    items: List[PerceptionItemParams]
+
+
+class PerceptionCreateParams(_PerceptionCreateParamsBase, total=False):
+    issuerRuc: str
+    issueDate: str
+    regime: Literal["01", "02", "03"]
+    note: str
+
+
+class PerceptionItem(TypedDict):
+    documentType: Literal["01", "03", "07", "08"]
+    number: str
+    issueDate: str
+    total: float
+    currency: Currency
+    payment: Optional[AgentPayment]
+    exchangeRate: Optional[AgentExchangeRate]
+    perceived: Optional[float]
+    collected: Optional[float]
+
+
+class PerceptionRegime(TypedDict):
+    code: Literal["01", "02", "03"]
+    rate: Literal["2.00", "1.00", "0.50"]
+
+
+class PerceptionTotals(TypedDict):
+    perceived: float
+    collected: float
+
+
+class Perception(TypedDict):
+    id: str
+    object: Literal["perception"]
+    documentType: Literal["40"]
+    number: str
+    status: AgentDocumentStatus
+    environment: Environment
+    issuer: Issuer
+    issueDate: str
+    currency: Literal["PEN"]
+    customer: AgentParty
+    regime: PerceptionRegime
+    totals: PerceptionTotals
+    items: List[PerceptionItem]
+    note: Optional[str]
+    sunat: DocumentSunat
+    hash: Optional[str]
+    void: Optional[DocumentVoid]
+    links: Links
+    createdAt: str
+    updatedAt: str
+
+
+class PerceptionList(TypedDict):
+    object: Literal["list"]
+    data: List[Perception]
+    hasMore: bool
+    nextCursor: Optional[str]
+
+
 # --- Series ------------------------------------------------------------------
 
 
@@ -384,7 +612,7 @@ class EventSunat(TypedDict):
 class DocumentEventData(TypedDict):
     documentId: str
     ruc: str
-    kind: Literal["sale-document", "note", "despatch"]
+    kind: Literal["sale-document", "note", "despatch", "retention", "perception"]
     number: str
     status: str
     sunat: EventSunat

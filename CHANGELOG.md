@@ -7,6 +7,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### Agregado
 
+- Comprobantes de retención (`retentions`) y de percepción (`perceptions`), también en `AsyncTikkedo`: `create`, `retrieve`, `list`, `list_auto_paging`, `void` (reversión), `xml`, `cdr` y `pdf` (A4 o ticket), con sus tipos.
+- Valores `retention` y `perception` en `data.kind` de los webhooks.
 - Consultas (`lookups`, también en `AsyncTikkedo`): `ruc`, `exchange_rate`, `ubigeos` y `ubigeo`, con los tipos `RucInfo`, `ExchangeRate`, `Ubigeo` y `UbigeoList`. `RUC_NOT_FOUND`, `EXCHANGE_RATE_NOT_FOUND` y `UBIGEO_NOT_FOUND` llegan como `NotFoundError` y `LOOKUP_UNAVAILABLE` como `APIError` (se reintenta).
 - `email` (opcional) en `CustomerParams`: cuando SUNAT acepta el comprobante, Tikkedo le envía al cliente el PDF y el XML firmado.
 
