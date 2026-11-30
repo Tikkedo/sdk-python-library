@@ -10,8 +10,10 @@ Documentación completa de la API: https://docs.tikkedo.com
 
 ## Instalación
 
+Este paquete **todavía no está publicado en PyPI**: si aparece ahí uno con este nombre antes de que esta nota desaparezca, no es nuestro. Mientras tanto, instálalo desde GitHub:
+
 ```bash
-pip install tikkedo
+pip install "tikkedo @ git+https://github.com/Tikkedo/sdk-python-library"
 ```
 
 ## Inicio rápido
