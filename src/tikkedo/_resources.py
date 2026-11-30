@@ -344,6 +344,18 @@ class Retentions(_Resource):
         )
         return cast(Retention, response.json())
 
+    def cancel_void(self, retention_id: str) -> Retention:
+        """Cancela una reversión que aún no se envió a SUNAT (``void.status`` = ``requested``).
+
+        ``ConflictError``: ``VOID_ALREADY_SENT`` si ya se envió; si no hay, ``NO_PENDING_VOID``.
+        """
+        response = self._client._request(
+            "POST",
+            f"/v1/retentions/{_id(retention_id)}/void/cancel",
+            idempotent=False,
+        )
+        return cast(Retention, response.json())
+
     def xml(self, retention_id: str) -> bytes:
         """XML firmado, byte por byte (no se decodifica para no alterar la firma)."""
         return self._client._request("GET", f"/v1/retentions/{_id(retention_id)}/xml").content
@@ -431,6 +443,18 @@ class Perceptions(_Resource):
             "POST",
             f"/v1/perceptions/{_id(perception_id)}/void",
             body={"reason": reason},
+            idempotent=False,
+        )
+        return cast(Perception, response.json())
+
+    def cancel_void(self, perception_id: str) -> Perception:
+        """Cancela una reversión que aún no se envió a SUNAT (``void.status`` = ``requested``).
+
+        ``ConflictError``: ``VOID_ALREADY_SENT`` si ya se envió; si no hay, ``NO_PENDING_VOID``.
+        """
+        response = self._client._request(
+            "POST",
+            f"/v1/perceptions/{_id(perception_id)}/void/cancel",
             idempotent=False,
         )
         return cast(Perception, response.json())
@@ -766,6 +790,14 @@ class AsyncRetentions(_AsyncResource):
         )
         return cast(Retention, response.json())
 
+    async def cancel_void(self, retention_id: str) -> Retention:
+        response = await self._client._request(
+            "POST",
+            f"/v1/retentions/{_id(retention_id)}/void/cancel",
+            idempotent=False,
+        )
+        return cast(Retention, response.json())
+
     async def xml(self, retention_id: str) -> bytes:
         response = await self._client._request("GET", f"/v1/retentions/{_id(retention_id)}/xml")
         return response.content
@@ -848,6 +880,14 @@ class AsyncPerceptions(_AsyncResource):
             "POST",
             f"/v1/perceptions/{_id(perception_id)}/void",
             body={"reason": reason},
+            idempotent=False,
+        )
+        return cast(Perception, response.json())
+
+    async def cancel_void(self, perception_id: str) -> Perception:
+        response = await self._client._request(
+            "POST",
+            f"/v1/perceptions/{_id(perception_id)}/void/cancel",
             idempotent=False,
         )
         return cast(Perception, response.json())

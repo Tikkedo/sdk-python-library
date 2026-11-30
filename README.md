@@ -297,6 +297,8 @@ print(percepcion["totals"])  # {'perceived': 23.6, 'collected': 1203.6}
 
 # Reversión ante SUNAT, cuando el comprobante está aceptado.
 client.retentions.void(retencion["id"], reason="Error en el proveedor")
+# Mientras no se envíe a SUNAT (void.status "requested"), se puede cancelar.
+client.retentions.cancel_void(retencion["id"])
 ```
 
 Tienen los mismos métodos que `documents`. Ver [Comprobante de retención](https://docs.tikkedo.com/emitir/comprobante-de-retencion/) y [Comprobante de percepción](https://docs.tikkedo.com/emitir/comprobante-de-percepcion/).

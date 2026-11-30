@@ -7,6 +7,7 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ### Agregado
 
+- `retentions.cancel_void` y `perceptions.cancel_void`, también en `AsyncTikkedo`: cancelan una reversión que aún no se envió a SUNAT. `VOID_ALREADY_SENT` y `NO_PENDING_VOID` llegan como `ConflictError`.
 - Descuento por línea (`items[].discount`), descuento sobre toda la venta (`discount`) y recargo al consumo (`consumptionCharge`), en monto o en porcentaje; `totals.discount` y `totals.charge` en la respuesta.
 - `reference.lines` en las notas de crédito: toma las líneas, descuentos y recargo de un comprobante emitido con Tikkedo. Con él, `items` no se envía.
 - `items` (líneas numeradas) en `documents.retrieve` (tipo `DocumentDetail`).

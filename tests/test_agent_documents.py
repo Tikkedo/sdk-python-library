@@ -159,3 +159,46 @@ def test_list_and_custom_key(
         asyncio.run(scenario())
     assert rec.requests[0].headers["idempotency-key"] == "pago-77"
     assert dict(rec.requests[1].url.params) == {"number": "R001-1"}
+
+
+@pytest.mark.parametrize("path", ["retentions", "perceptions"])
+def test_cancel_void_sends_no_body_and_is_not_retried(
+    make_client: Callable[..., tikkedo.Tikkedo], path: str
+) -> None:
+    rec = Recorder(json_response(200, {"id": "r1", "void": None}))
+    client = make_client(rec)
+    resource = client.retentions if path == "retentions" else client.perceptions
+    assert resource.cancel_void("r1")["void"] is None
+    assert (rec.requests[0].method, rec.requests[0].url.path) == (
+        "POST",
+        f"/v1/{path}/r1/void/cancel",
+    )
+    assert rec.requests[0].content == b""
+    assert "content-type" not in rec.requests[0].headers
+
+    down = Recorder(httpx.ReadError("corte después de enviar"))
+    with pytest.raises(tikkedo.APIConnectionError):
+        getattr(make_client(down), path).cancel_void("r1")
+    assert len(down.requests) == 1
+
+
+@pytest.mark.parametrize("code", ["VOID_ALREADY_SENT", "NO_PENDING_VOID"])
+def test_cancel_void_conflicts(make_client: Callable[..., tikkedo.Tikkedo], code: str) -> None:
+    rec = Recorder(json_response(409, {"error": code, "message": "x"}))
+    with pytest.raises(tikkedo.ConflictError) as e:
+        make_client(rec).retentions.cancel_void("r1")
+    assert e.value.code == code
+
+
+@pytest.mark.parametrize("path", ["retentions", "perceptions"])
+def test_async_cancel_void(
+    make_async_client: Callable[..., tikkedo.AsyncTikkedo], path: str
+) -> None:
+    rec = Recorder(json_response(200, {"id": "r1", "void": None}))
+
+    async def run() -> Any:
+        async with make_async_client(rec) as client:
+            return await getattr(client, path).cancel_void("r1")
+
+    assert asyncio.run(run())["void"] is None
+    assert rec.requests[0].url.path == f"/v1/{path}/r1/void/cancel"
