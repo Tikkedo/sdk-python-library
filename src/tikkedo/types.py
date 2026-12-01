@@ -74,6 +74,28 @@ class CustomerParams(_CustomerParamsBase, total=False):
     email: str
 
 
+# Catálogo 07. Desde "11", operaciones gratuitas: el precio es referencial y no suma al total.
+TaxCode = Literal[
+    "10",
+    "20",
+    "30",
+    "11",
+    "12",
+    "13",
+    "14",
+    "15",
+    "16",
+    "21",
+    "31",
+    "32",
+    "33",
+    "34",
+    "35",
+    "36",
+    "37",
+]
+
+
 class Adjustment(TypedDict, total=False):
     """Descuento o recargo: ``amount`` o ``percent``, uno de los dos."""
 
@@ -89,7 +111,7 @@ class _DocumentItemParamsBase(TypedDict):
 class DocumentItemParams(_DocumentItemParamsBase, total=False):
     unitPrice: Amount
     unitValue: Amount
-    taxCode: Literal["10", "20", "30"]
+    taxCode: TaxCode
     unitCode: str
     # Descuento de toda la línea. El monto va con IGV con unitPrice y sin IGV con unitValue.
     discount: Adjustment
@@ -124,6 +146,20 @@ class ReferenceParams(_ReferenceParamsBase, total=False):
     lines: Union[Literal["all"], List[ReferenceLineParams]]
 
 
+class _DetractionParamsBase(TypedDict):
+    code: str
+    percent: Amount
+
+
+class DetractionParams(_DetractionParamsBase, total=False):
+    amountPen: Amount
+    # Solo si la factura no es en soles.
+    exchangeRate: Amount
+    rounding: Literal["cents", "integer"]
+    bankAccount: str
+    paymentMeansCode: str
+
+
 class _DocumentCreateParamsBase(TypedDict):
     documentType: DocumentType
     series: str
@@ -137,6 +173,8 @@ class DocumentCreateParams(_DocumentCreateParamsBase, total=False):
     discount: Adjustment
     # Recargo al consumo de restaurantes y hoteles; no lleva IGV.
     consumptionCharge: Adjustment
+    # Solo facturas: operación sujeta a detracción (SPOT).
+    detraction: DetractionParams
     # Solo sandbox: simula la respuesta de SUNAT.
     simulate: Simulation
     issuerRuc: str
@@ -167,7 +205,18 @@ class Totals(TypedDict):
     igv: float
     discount: float
     charge: float
+    # Referenciales, de las operaciones gratuitas: no suman al total.
+    free: float
+    freeIgv: float
     total: float
+
+
+class Detraction(TypedDict):
+    code: str
+    percent: float
+    amountPen: float
+    bankAccount: str
+    paymentMeansCode: str
 
 
 class Igv(TypedDict):
@@ -219,6 +268,7 @@ class Document(TypedDict):
     igv: Igv
     totals: Totals
     amountInWords: str
+    detraction: Optional[Detraction]
     sunat: DocumentSunat
     hash: Optional[str]
     links: Links
@@ -233,7 +283,7 @@ class DocumentLine(TypedDict):
     quantity: str
     unitCode: str
     unitValue: str
-    taxCode: Literal["10", "20", "30"]
+    taxCode: TaxCode
     discount: Optional[str]
 
 
